@@ -47,17 +47,17 @@ function render(note='',nimNote=''){
     try{
       nimStatus.textContent='儲存中…';
       await saveNimKey(nimInput.value);
-      render(note,'✅ NVIDIA NIM KEY 已啟用（僅暫存伺服器記憶體，12 小時後自動失效，上限 45 RPM）');
+      render(note,'✅ NVIDIA NIM KEY 已啟用');
       onChange();
     }catch(e){nimStatus.textContent=e.message;}
   };
 
   dialog.replaceChildren(
     el('h2',{textContent:'API KEY 設定'}),
-    el('p',{textContent:'Gemini KEY 只存在這台手機或電腦；NVIDIA NIM KEY 僅暫存伺服器記憶體（12 小時有效，限 45 次/分）。'}),
+    el('p',{textContent:'Gemini KEY 只存在這台手機或電腦；NVIDIA NIM KEY 僅暫存伺服器記憶體（限 45 次/分）。'}),
     row('NVIDIA NIM API KEY（風格高畫質生成）',
       nimInput,el('label',{},[nimShow,' 顯示輸入內容']),
-      button('啟用 NIM KEY (12h)',saveNim,'primary'),
+      button('啟用 NIM KEY',saveNim,'primary'),
       ...(nimQ.configured?[
         button('測試 NIM',async()=>{nimStatus.textContent='測試 NVIDIA NIM 連線中…';try{const r=await testNimKey();render(note,`✅ 連線正常（可用模型數：${r.modelCount}）｜${nimStatusText()}`);onChange();}catch(e){nimStatus.textContent=e.message;}}),
         button('清除 NIM',async()=>{await clearNimKey();render(note,'已清除本次工作的 NIM KEY');onChange();})

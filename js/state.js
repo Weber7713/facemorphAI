@@ -1,5 +1,5 @@
 // 全域狀態與所有可選項目
-export const VERSION = '1.5.2';
+export const VERSION = '1.5.7';
 
 export const SHAPE_KEYS = [
   ['faceW','臉寬'],['jaw','下顎寬度'],['chin','下巴長度'],['cheek','臉頰豐潤'],['forehead','額頭高度'],

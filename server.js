@@ -164,7 +164,7 @@ app.post('/api/nim/test', async (req, res) => {
   if (!cred.key) {
     const expired = cred.source.startsWith('expired');
     return res.status(401).json({
-      error: expired ? 'NVIDIA NIM API KEY 已超過 12 小時有效期限，請重新輸入' : '請先設定 NVIDIA NIM API KEY',
+      error: expired ? 'NVIDIA NIM API KEY 已失效，請重新輸入' : '請先設定 NVIDIA NIM API KEY',
       quota: getQuotaInfo(cred),
     });
   }
@@ -225,7 +225,7 @@ app.post('/api/nim/style', async (req, res) => {
   if (!cred.key) {
     const expired = cred.source.startsWith('expired');
     return res.status(401).json({
-      error: expired ? 'NVIDIA NIM API KEY 已超過 12 小時有效期限，請重新輸入' : '請先設定 NVIDIA NIM API KEY',
+      error: expired ? 'NVIDIA NIM API KEY 已失效，請重新輸入' : '請先設定 NVIDIA NIM API KEY',
       quota: getQuotaInfo(cred),
     });
   }
@@ -341,7 +341,7 @@ app.post('/api/nim/chat', async (req, res) => {
   if (!cred.key) {
     const expired = cred.source.startsWith('expired');
     return res.status(401).json({
-      error: expired ? 'NVIDIA NIM API KEY 已超過 12 小時有效期限，請重新輸入' : '請先設定 NVIDIA NIM API KEY',
+      error: expired ? 'NVIDIA NIM API KEY 已失效，請重新輸入' : '請先設定 NVIDIA NIM API KEY',
       quota: getQuotaInfo(cred),
     });
   }

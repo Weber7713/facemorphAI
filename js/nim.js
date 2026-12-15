@@ -61,11 +61,10 @@ export function nimStatusText() {
   const q = getNimQuota();
   if (!q.configured) {
     return q.expired
-      ? 'NVIDIA NIM KEY 已超過有效期限，請重新輸入。'
-      : '尚未設定 NVIDIA NIM API KEY（有效期限 12 小時・上限 45 RPM）。';
+      ? 'NVIDIA NIM API KEY 已失效，請重新輸入。'
+      : '尚未設定 NVIDIA NIM API KEY（上限 45 RPM）。';
   }
-  const ttlText = formatRemainingTime(q.remainingMs);
-  return `NVIDIA NIM 已啟用（剩餘效期 ${ttlText}・可用 ${q.rpmRemaining}/${q.rpmLimit} RPM）`;
+  return `NVIDIA NIM 已啟用（可用 ${q.rpmRemaining}/${q.rpmLimit} RPM）`;
 }
 
 export async function refreshNimStatus() {
@@ -84,6 +83,14 @@ export async function refreshNimStatus() {
   return getNimQuota();
 }
 
+function httpErr(res, data, fallback) {
+  if (data.error) return data.error;
+  if (res.status === 405) {
+    return '目前網址不支援後端 POST 請求（HTTP 405）。若為分享連結（ais-pre），請在 AI Studio 開發預覽使用或重新部署。';
+  }
+  return `${fallback}（HTTP ${res.status}）`;
+}
+
 export async function saveNimKey(apiKey) {
   const trimmed = String(apiKey || '').trim();
   if (!/^nvapi-[A-Za-z0-9_-]{20,200}$/.test(trimmed)) {
@@ -95,7 +102,7 @@ export async function saveNimKey(apiKey) {
     body: JSON.stringify({ apiKey: trimmed }),
   });
   if (!res.ok) {
-    throw new Error(data.error || `設定 NVIDIA NIM KEY 失敗（HTTP ${res.status}）`);
+    throw new Error(httpErr(res, data, '設定 NVIDIA NIM KEY 失敗'));
   }
   sessionToken = data.token || '';
   if (data.quota) lastQuota = data.quota;
@@ -123,7 +130,7 @@ export async function testNimKey() {
     headers: authHeaders(),
   });
   if (data.quota) lastQuota = data.quota;
-  if (!res.ok) throw new Error(data.error || `測試失敗（HTTP ${res.status}）`);
+  if (!res.ok) throw new Error(httpErr(res, data, '測試失敗'));
   return data;
 }
 
@@ -150,7 +157,7 @@ export async function generateNimStyle(sourceCanvas, style, { strength = 100, ex
   if (data.quota) lastQuota = data.quota;
   if (!res.ok) {
     if (res.status === 401 && data.quota && !data.quota.configured) sessionToken = '';
-    throw new Error(data.error || `NVIDIA NIM 生成失敗（HTTP ${res.status}）`);
+    throw new Error(httpErr(res, data, 'NVIDIA NIM 生成失敗'));
   }
   const bin = atob(data.imageBase64);
   const bytes = Uint8Array.from(bin, (x) => x.charCodeAt(0));
@@ -164,6 +171,6 @@ export async function runNimCommand(command, systemPrompt) {
     body: JSON.stringify({ command, systemPrompt }),
   });
   if (data.quota) lastQuota = data.quota;
-  if (!res.ok) throw new Error(data.error || `NVIDIA NIM 處理失敗（HTTP ${res.status}）`);
+  if (!res.ok) throw new Error(httpErr(res, data, 'NVIDIA NIM 處理失敗'));
   return { json: data.json, model: data.model, keyName: 'NVIDIA NIM' };
 }

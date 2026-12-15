@@ -68,7 +68,7 @@ export function aiPanel(hooks,refresh){
   pick.onchange=()=>imageModel=pick.value;
   const activeStyle=S.style!=='none'?S.style:'cg3d';
   box.append(
-    row('NVIDIA NIM 風格生成（12小時有效・45 RPM）',
+    row('NVIDIA NIM 風格生成（上限 45 RPM）',
       button(`✨ 生成「${STYLES[activeStyle]?.n||activeStyle}」效果`,async()=>{
         if(!getNimQuota().configured) return openKeyDialog(refresh);
         const c=hooks.cleanComposed?hooks.cleanComposed():hooks.snapshot();

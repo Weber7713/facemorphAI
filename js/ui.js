@@ -74,7 +74,7 @@ function build(c){
     label();row.append(out,i,box);
   }
   if(c.t==='nimStyle'){
-    row.append(el('b',{textContent:'NVIDIA NIM AI 高畫質風格生成（12 小時有效・45 RPM）'}));
+    row.append(el('b',{textContent:'NVIDIA NIM AI 高畫質風格生成（上限 45 RPM）'}));
     const quota=el('p',{textContent:nimStatusText()});
     const liveStatus=el('p',{textContent:nimLiveInfo()});
     liveStatus.setAttribute('role','status');

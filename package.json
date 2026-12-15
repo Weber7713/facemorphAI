@@ -1,6 +1,6 @@
 {
   "name": "facemorph-ai",
-  "version": "1.5.2",
+  "version": "1.5.7",
   "private": true,
   "type": "module",
   "scripts": {
