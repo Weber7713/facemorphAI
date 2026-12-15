@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!-- 百變臉 主頁面 v1.5.2 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 資安：只允許載入本站資源，相機影像無法傳到外部 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data: https://generativelanguage.googleapis.com https://storage.googleapis.com; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#17131f">
+<title>百變臉</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header><h1>百變臉 <small id="ver"></small></h1><p id="info" aria-live="polite">尚未開啟鏡頭</p><button id="btnKey" type="button">🔑 API KEY</button></header>
+<main>
+  <div id="stage">
+    <canvas id="view" aria-label="變臉即時畫面"></canvas>
+    <div id="start"><p>影像只在您的手機上處理，不會上傳。</p><button id="btnStart" class="primary">開啟鏡頭</button><p id="msg" role="alert"></p><p><button id="btnUpdate" type="button" hidden>有新版本，按此重新載入</button></p></div>
+  </div>
+  <div id="bar">
+    <button id="btnCompare">按住看原貌</button>
+    <button id="btnShot" class="primary">拍照</button>
+    <button id="btnRec">錄影</button>
+    <button id="btnFlip">換鏡頭</button>
+    <button id="btnReset">全部還原</button>
+  </div>
+  <nav id="tabs" role="tablist"></nav>
+  <section id="panel" role="tabpanel"></section>
+</main>
+<dialog id="shot"><img id="shotImg" alt="剛拍好的照片或影片預覽"><video id="shotVid" controls playsinline loop hidden></video>
+  <div><button id="btnSave" class="primary">儲存</button><button id="btnClose">關閉</button></div>
+  <p>iPhone：按「儲存」後選「儲存影像」即可存入照片。</p></dialog>
+<video id="cam" playsinline muted hidden></video>
+<script src="vendor/face_mesh/face_mesh.js"></script>
+<script src="vendor/selfie/selfie_segmentation.js"></script>
+<script src="vendor/faceapi/face-api.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
