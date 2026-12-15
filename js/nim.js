@@ -19,6 +19,23 @@ function authHeaders(extra = {}) {
   return headers;
 }
 
+async function apiFetch(url, options = {}) {
+  const opts = { credentials: 'same-origin', cache: 'no-store', ...options };
+  let res = await fetch(url, opts);
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    await new Promise((r) => setTimeout(r, 700));
+    res = await fetch(url, opts);
+  }
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {};
+  }
+  return { res, data, text };
+}
+
 export function getNimQuota() {
   if (lastQuota.configured && lastQuota.expiresAt) {
     const remainingMs = Math.max(0, lastQuota.expiresAt - Date.now());
@@ -44,7 +61,7 @@ export function nimStatusText() {
   const q = getNimQuota();
   if (!q.configured) {
     return q.expired
-      ? 'NVIDIA NIM KEY 已超過 12 小時有效期限，請重新輸入。'
+      ? 'NVIDIA NIM KEY 已超過有效期限，請重新輸入。'
       : '尚未設定 NVIDIA NIM API KEY（有效期限 12 小時・上限 45 RPM）。';
   }
   const ttlText = formatRemainingTime(q.remainingMs);
@@ -53,13 +70,12 @@ export function nimStatusText() {
 
 export async function refreshNimStatus() {
   try {
-    const res = await fetch('/api/nim/status', {
+    const { res, data } = await apiFetch('api/nim/status', {
       method: 'GET',
-      cache: 'no-store',
       headers: authHeaders(),
     });
-    if (res.ok) {
-      lastQuota = await res.json();
+    if (res.ok && typeof data.configured === 'boolean') {
+      lastQuota = data;
       if (!lastQuota.configured) sessionToken = '';
     }
   } catch {
@@ -69,38 +85,45 @@ export async function refreshNimStatus() {
 }
 
 export async function saveNimKey(apiKey) {
-  const res = await fetch('/api/nim/key', {
+  const trimmed = String(apiKey || '').trim();
+  if (!/^nvapi-[A-Za-z0-9_-]{20,200}$/.test(trimmed)) {
+    throw new Error('NVIDIA NIM API KEY 格式不正確（需以 nvapi- 開頭，勿含空白或換行）');
+  }
+  const { res, data } = await apiFetch('api/nim/key', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ apiKey }),
+    body: JSON.stringify({ apiKey: trimmed }),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || '設定 NVIDIA NIM KEY 失敗');
+  if (!res.ok) {
+    throw new Error(data.error || `設定 NVIDIA NIM KEY 失敗（HTTP ${res.status}）`);
+  }
   sessionToken = data.token || '';
   if (data.quota) lastQuota = data.quota;
   return getNimQuota();
 }
 
 export async function clearNimKey() {
-  const res = await fetch('/api/nim/key', {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  sessionToken = '';
-  const data = await res.json().catch(() => ({}));
-  if (data.quota) lastQuota = data.quota;
-  else await refreshNimStatus();
+  try {
+    const { data } = await apiFetch('api/nim/key', {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    sessionToken = '';
+    if (data.quota) lastQuota = data.quota;
+    else await refreshNimStatus();
+  } catch {
+    sessionToken = '';
+  }
   return getNimQuota();
 }
 
 export async function testNimKey() {
-  const res = await fetch('/api/nim/test', {
+  const { res, data } = await apiFetch('api/nim/test', {
     method: 'POST',
     headers: authHeaders(),
   });
-  const data = await res.json().catch(() => ({}));
   if (data.quota) lastQuota = data.quota;
-  if (!res.ok) throw new Error(data.error || `測試失敗（${res.status}）`);
+  if (!res.ok) throw new Error(data.error || `測試失敗（HTTP ${res.status}）`);
   return data;
 }
 
@@ -119,16 +142,15 @@ function canvasToJpegDataUrl(sourceCanvas, maxSide = 1024) {
 
 export async function generateNimStyle(sourceCanvas, style, { strength = 100, extra = '' } = {}) {
   const image = canvasToJpegDataUrl(sourceCanvas, 1024);
-  const res = await fetch('/api/nim/style', {
+  const { res, data } = await apiFetch('api/nim/style', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ style, strength, extra, image }),
   });
-  const data = await res.json().catch(() => ({}));
   if (data.quota) lastQuota = data.quota;
   if (!res.ok) {
     if (res.status === 401 && data.quota && !data.quota.configured) sessionToken = '';
-    throw new Error(data.error || `NVIDIA NIM 生成失敗（${res.status}）`);
+    throw new Error(data.error || `NVIDIA NIM 生成失敗（HTTP ${res.status}）`);
   }
   const bin = atob(data.imageBase64);
   const bytes = Uint8Array.from(bin, (x) => x.charCodeAt(0));
@@ -136,13 +158,12 @@ export async function generateNimStyle(sourceCanvas, style, { strength = 100, ex
 }
 
 export async function runNimCommand(command, systemPrompt) {
-  const res = await fetch('/api/nim/chat', {
+  const { res, data } = await apiFetch('api/nim/chat', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ command, systemPrompt }),
   });
-  const data = await res.json().catch(() => ({}));
   if (data.quota) lastQuota = data.quota;
-  if (!res.ok) throw new Error(data.error || `NVIDIA NIM 處理失敗（${res.status}）`);
+  if (!res.ok) throw new Error(data.error || `NVIDIA NIM 處理失敗（HTTP ${res.status}）`);
   return { json: data.json, model: data.model, keyName: 'NVIDIA NIM' };
 }

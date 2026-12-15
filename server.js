@@ -10,9 +10,11 @@ const HOST = '0.0.0.0';
 
 const NIM_TTL_HOURS = Math.min(12, Math.max(1, Number(process.env.NVIDIA_NIM_TTL_HOURS) || 12));
 const NIM_TTL_MS = NIM_TTL_HOURS * 60 * 60 * 1000;
+const SESSION_TTL_HOURS = 12;
+const SESSION_TTL_MS = SESSION_TTL_HOURS * 60 * 60 * 1000;
 const NIM_RPM_LIMIT = 45;
 const NIM_WINDOW_MS = 60 * 1000;
-const NIM_GENAI_URL = 'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-kontext-dev';
+const NIM_GENAI_URL = 'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b';
 const NIM_MODELS_URL = 'https://integrate.api.nvidia.com/v1/models';
 const NIM_CHAT_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
@@ -101,8 +103,24 @@ function reserveRpmSlot() {
   return { ok: true };
 }
 
+function formatNimAuthError(status, detail = '') {
+  if (/Missing dot delimiter|Invalid JWT/i.test(detail)) {
+    return 'NVIDIA NIM 金鑰驗證失敗（401）：此 KEY 已過期、無效，或您的 NVIDIA Build 帳號尚未啟用「Public API Endpoints」權限，請至 build.nvidia.com 重新申請或確認帳號權限。';
+  }
+  if (status === 401 || status === 403) {
+    return 'NVIDIA NIM API KEY 無效、權限不足或已過期';
+  }
+  return '';
+}
+
 app.disable('x-powered-by');
 app.use('/api/nim', express.json({ limit: '10mb' }));
+app.use('/api/nim', (err, _req, res, next) => {
+  if (err) {
+    return res.status(err.status || 400).json({ error: '請求格式錯誤或圖片過大' });
+  }
+  next();
+});
 
 app.get('/api/nim/status', (req, res) => {
   const cred = getActiveCredential(req);
@@ -122,11 +140,14 @@ app.post('/api/nim/key', (req, res) => {
     if (oldestKey) nimSessions.delete(oldestKey);
   }
   const token = crypto.randomBytes(24).toString('hex');
-  const expiresAt = now + NIM_TTL_MS;
+  const expiresAt = now + SESSION_TTL_MS;
   nimSessions.set(token, { key: apiKey, createdAt: now, expiresAt });
   res.json({
     token,
-    quota: getQuotaInfo({ key: apiKey, expiresAt, source: 'session' }),
+    quota: {
+      ...getQuotaInfo({ key: apiKey, expiresAt, source: 'session' }),
+      ttlHours: SESSION_TTL_HOURS,
+    },
   });
 });
 
@@ -160,21 +181,33 @@ app.post('/api/nim/test', async (req, res) => {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
   try {
-    const upstream = await fetch(NIM_MODELS_URL, {
-      method: 'GET',
-      signal: ctl.signal,
-      headers: {
-        Authorization: `Bearer ${cred.key}`,
-        Accept: 'application/json',
-      },
-    });
-    if (!upstream.ok) {
-      return res.status(upstream.status === 401 || upstream.status === 403 ? 401 : 502).json({
-        error: upstream.status === 401 || upstream.status === 403 ? 'NVIDIA NIM API KEY 無效或已過期' : `NVIDIA NIM 連線失敗（${upstream.status}）`,
+    const [modelsRes, authRes] = await Promise.all([
+      fetch(NIM_MODELS_URL, { method: 'GET', signal: ctl.signal, headers: { Accept: 'application/json' } }),
+      fetch(NIM_CHAT_URL, {
+        method: 'POST',
+        signal: ctl.signal,
+        headers: {
+          Authorization: `Bearer ${cred.key}`,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+          max_tokens: 1,
+          messages: [{ role: 'user', content: 'hi' }],
+        }),
+      }),
+    ]);
+    if (!authRes.ok) {
+      const errData = await authRes.json().catch(() => ({}));
+      const detail = errData?.detail || errData?.error?.message || '';
+      const authMsg = formatNimAuthError(authRes.status, detail);
+      return res.status(authRes.status === 401 || authRes.status === 403 ? 401 : 502).json({
+        error: authMsg || `NVIDIA NIM 連線失敗（${authRes.status}）${detail ? '：' + detail.slice(0, 120) : ''}`,
         quota: getQuotaInfo(cred),
       });
     }
-    const data = await upstream.json().catch(() => ({}));
+    const data = await modelsRes.json().catch(() => ({}));
     const count = Array.isArray(data?.data) ? data.data.length : 0;
     res.json({ ok: true, modelCount: count, quota: getQuotaInfo(cred) });
   } catch (err) {
@@ -218,9 +251,6 @@ app.post('/api/nim/style', async (req, res) => {
     });
   }
 
-  const strengthRaw = Number(req.body?.strength);
-  const strength = Number.isFinite(strengthRaw) ? Math.min(100, Math.max(30, strengthRaw)) : 100;
-  const cfgScale = Number((2.5 + (strength / 100) * 1.5).toFixed(2));
   const prompt = extra ? `${STYLE_PROMPTS[style]} Additional detail: ${extra}` : STYLE_PROMPTS[style];
 
   const ctl = new AbortController();
@@ -237,10 +267,11 @@ app.post('/api/nim/style', async (req, res) => {
       body: JSON.stringify({
         prompt,
         image,
-        aspect_ratio: 'match_input_image',
-        cfg_scale: cfgScale,
-        steps: 28,
+        width: 1024,
+        height: 1024,
+        steps: 4,
         seed: 0,
+        samples: 1,
       }),
     });
 
@@ -253,9 +284,10 @@ app.post('/api/nim/style', async (req, res) => {
           : typeof data?.title === 'string'
             ? data.title
             : '';
-      if (upstream.status === 401 || upstream.status === 403) {
+      const authMsg = formatNimAuthError(upstream.status, detail);
+      if (authMsg) {
         return res.status(401).json({
-          error: 'NVIDIA NIM API KEY 無效、權限不足或已過期',
+          error: authMsg,
           quota: getQuotaInfo(cred),
         });
       }
@@ -291,7 +323,7 @@ app.post('/api/nim/style', async (req, res) => {
     res.json({
       imageBase64: cleanB64,
       mimeType,
-      model: 'black-forest-labs/flux.1-kontext-dev',
+      model: 'black-forest-labs/flux.2-klein-4b',
       quota: getQuotaInfo(cred),
     });
   } catch (err) {
@@ -341,7 +373,7 @@ app.post('/api/nim/chat', async (req, res) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'meta/llama-3.3-70b-instruct',
+        model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
         temperature: 0.3,
         max_tokens: 600,
         messages: [
@@ -355,8 +387,10 @@ app.post('/api/nim/chat', async (req, res) => {
     });
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      return res.status(upstream.status === 401 || upstream.status === 403 ? 401 : 502).json({
-        error: `NVIDIA NIM 呼叫失敗（${upstream.status}）`,
+      const detail = data?.detail || data?.error?.message || '';
+      const authMsg = formatNimAuthError(upstream.status, detail);
+      return res.status(authMsg ? 401 : 502).json({
+        error: authMsg || `NVIDIA NIM 呼叫失敗（${upstream.status}）`,
         quota: getQuotaInfo(cred),
       });
     }
@@ -366,7 +400,7 @@ app.post('/api/nim/chat', async (req, res) => {
       return res.status(502).json({ error: 'NVIDIA NIM 回傳格式無法解析', quota: getQuotaInfo(cred) });
     }
     const parsed = JSON.parse(jsonMatch[0]);
-    res.json({ json: parsed, model: 'meta/llama-3.3-70b-instruct', quota: getQuotaInfo(cred) });
+    res.json({ json: parsed, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', quota: getQuotaInfo(cred) });
   } catch (err) {
     res.status(504).json({
       error: err?.name === 'AbortError' ? 'NVIDIA NIM 回應逾時' : 'NVIDIA NIM 處理失敗',
