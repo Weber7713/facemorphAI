@@ -20,6 +20,7 @@ const defaults = () => ({
   avatar: 'none', avatarMix: 100,
   faceType: 'none', eyeType: 'none', noseType: 'none', earType: 'none',
   style: 'none', styleAmt: 100,          // 畫風與強度
+  nimInterval: 10, nimMix: 85,           // 即時視訊 NIM 更新間隔(秒)與畫面融合度
   background: 'none',                    // 背景：none 原背景、cut 去背…
   toneAmt: 100,                           // 圖片模仿的色調強度
   ref: null          // 由上傳圖片分析出的參數

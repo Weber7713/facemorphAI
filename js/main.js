@@ -11,10 +11,12 @@ import {drawAccessories} from './accessories.js';
 import {drawMask} from './mask.js';
 import {drawFur,drawExtras,furColor} from './avatar.js';
 import {analyze,ratios,fileToCanvas} from './reference.js';
-import {initUI,renderPanel} from './ui.js';
+import {initUI,renderPanel,selectTab} from './ui.js';
 import {takePhoto,toggleRecord,save,show} from './capture.js';
 import {restore} from './gemini/keys.js';
 import {openKeyDialog} from './gemini/keydialog.js';
+import {getNimQuota,refreshNimStatus} from './nim.js';
+import {tickNimLive,compositeNimLive,getNimTone,resetNimLive,isNimLive,nimLiveInfo} from './nimlive.js';
 
 const $=id=>document.getElementById(id);
 const cam=$('cam'), view=$('view'), vctx=view.getContext('2d');
@@ -76,8 +78,13 @@ async function frame(){
   const q=warpPoints(D,p), qf=faceFrame(q);
   drawAccessories(octx,q);
   if(fur) drawExtras(octx,q,qf,S.avatar,fur);
+  tickNimLive(out,qf);
+  const nimTone=getNimTone();
+  const tone=S.ref?.tone||nimTone;
+  const toneAmt=S.ref?S.toneAmt/100:(nimTone?.75:0);
   // 畫風與色調套在整張合成圖上，飾品與毛髮才會融為一體
-  const done=applyStyle(out,S.style,S.styleAmt/100,S.ref?.tone,S.ref?S.toneAmt/100:0);
+  let done=applyStyle(out,S.style,S.styleAmt/100,tone,toneAmt);
+  done=compositeNimLive(done,q,qf);
   vctx.clearRect(0,0,view.width,view.height);
   mirrorDraw(done);
 }
@@ -102,18 +109,22 @@ async function hairAndBackground(p,f){
   composite(src,p,f,o);
   if(o.removeAll) drawScalp(sctx,p,f);
 }
-let failures=0, ageCount=0;
+let failures=0, ageCount=0, lastNimUi=0;
 async function loop(){
   if(!running) return;
   if(!busy&&!document.hidden){
     busy=true;frameNo++;
     try{
       await frame();failures=0;
+      if(isNimLive()&&performance.now()-lastNimUi>900){
+        lastNimUi=performance.now();
+        $('info').textContent=nimLiveInfo();
+      }
       // 年齡分析很耗資源：數字穩定後就降低頻率
       if(performance.now()-lastAge>(ageCount<8?1500:15000)&&smooth){
         lastAge=performance.now();
         const r=await T.estimateAge(raw);
-        if(r){ageCount++;detected=r;$('info').textContent=`分析：約 ${r.age} 歲・${r.gender==='male'?'男':'女'}性（估計值）`;}
+        if(r){ageCount++;detected=r;if(!isNimLive())$('info').textContent=`分析：約 ${r.age} 歲・${r.gender==='male'?'男':'女'}性（估計值）`;}
       }
     }catch(e){console.error(e);$('info').textContent='處理發生錯誤：'+e.message;
       if(++failures>=3||/逾時|context|memory/i.test(e.message)) await recover();}
@@ -179,6 +190,7 @@ initUI({
   fileToCanvas,
   async customBackground(file){setCustomBackground(await fileToCanvas(file));S.background='custom';},
   composed:()=>running&&view.width?{canvas:view,box:faceBox}:null,
+  cleanComposed:()=>{if(!running||!raw.width)return null;const srcCanvas=out.width?out:raw;const c=document.createElement('canvas');c.width=srcCanvas.width;c.height=srcCanvas.height;const g=c.getContext('2d');if(facing==='user'){g.translate(c.width,0);g.scale(-1,1);}g.drawImage(srcCanvas,0,0);return c;},
   snapshot:()=>running&&raw.width?raw:null,      // 傳給 AI 的是未套效果的原始畫面
   async reference(file){
     if(!running) throw new Error('請先開啟鏡頭');
@@ -193,13 +205,16 @@ initUI({
   }
 });
 $('btnStart').onclick=start;
-$('btnKey').onclick=()=>openKeyDialog(renderPanel);
+$('btnNim').onclick=()=>openKeyDialog(renderPanel,true);
+$('btnStartNim').onclick=()=>{selectTab(1);if(!getNimQuota().configured)openKeyDialog(renderPanel,true);};
+$('btnKey').onclick=()=>openKeyDialog(renderPanel,false);
 restore().then(renderPanel);
+refreshNimStatus().then(renderPanel);
 $('btnShot').onclick=()=>running&&takePhoto(view,S.background==='cut');
 $('btnRec').onclick=()=>running&&toggleRecord(view,$('btnRec'));
 $('btnSave').onclick=save;
 $('btnClose').onclick=()=>{$('shotVid').pause();$('shot').close();};
-$('btnReset').onclick=()=>{resetState();renderPanel();};
+$('btnReset').onclick=()=>{resetNimLive();resetState();renderPanel();};
 $('btnFlip').onclick=async()=>{
   if(!running) return;
   facing=facing==='user'?'environment':'user';
@@ -208,10 +223,18 @@ $('btnFlip').onclick=async()=>{
 const hold=v=>e=>{if(e.type.startsWith('key')&&e.key!==' '&&e.key!=='Enter')return;compare=v;};
 for(const [n,v] of [['pointerdown',true],['pointerup',false],['pointerleave',false],['pointercancel',false],['keydown',true],['keyup',false]])
   $('btnCompare').addEventListener(n,hold(v));
-// 新版本下載完成時提示重新載入，避免停在舊版
+// 新版本下載完成時自動重新載入一次，避免停在舊版快取
 if('serviceWorker' in navigator){
   const had=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){$('btnUpdate').hidden=false;$('info').textContent='已下載新版本，請重新開啟';}});
-  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!had) return;
+    if(!sessionStorage.getItem('swReloaded')){
+      sessionStorage.setItem('swReloaded','1');
+      location.reload();
+      return;
+    }
+    $('btnUpdate').hidden=false;$('info').textContent='已下載新版本，請重新開啟';
+  });
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{});
 }
 $('btnUpdate').onclick=()=>location.reload();

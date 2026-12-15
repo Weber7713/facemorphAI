@@ -27,7 +27,7 @@ dialog p{font-size:12px}
 input[type=text],input[type=password],input[type=number],select{font:inherit;font-size:16px;color:inherit;background:#221c31;border:1px solid #8a7ab0;border-radius:10px;min-height:36px;padding:4px 8px;max-width:100%;margin:0 6px 6px 0}
 input[type=text]{width:100%}
 a{color:#9fd0ff;font-size:13px}
-#btnKey{flex:none;white-space:nowrap}
+#btnKey,#btnNim{flex:none;white-space:nowrap}
 #keyDialog{width:min(94vw,460px);text-align:left;max-height:90dvh;overflow-y:auto}
 #keyDialog h2{font-size:17px;margin:0}
 #keyDialog input[type=password]{width:100%}

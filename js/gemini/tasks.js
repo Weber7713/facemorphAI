@@ -27,7 +27,7 @@ const settings={type:'OBJECT',properties:{
 }};
 const schema={type:'OBJECT',properties:{reply:str,age:int,settings},required:['reply','settings']};
 
-const GUIDE=`你是變臉相機的造型設定助手。用繁體中文在 reply 簡短說明（80字內）。
+export const GUIDE=`你是變臉相機的造型設定助手。用繁體中文在 reply 簡短說明（80字內）。
 settings 只填需要改變的欄位。age 為目標年齡（0 表示不變）。shape 各值 -100~100。顏色用 #rrggbb。改髮色時 tint=true。
 髮型代碼：${Object.entries(HAIRS).map(([k,v])=>k+'='+v.n).join('、')}、own=原髮、bald=光頭。
 動物代碼(avatar)：${Object.entries(AVATARS).map(([k,v])=>k+'='+v).join('、')}。只有要求或圖片是動物時才使用。

@@ -1,0 +1,5 @@
+{
+  "name": "百變臉",
+  "description": "即時臉部變形、換髮型、上妝、飾品、動物變身與風格濾鏡相機（影像於本機端處理）",
+  "requestFramePermissions": ["camera"]
+}

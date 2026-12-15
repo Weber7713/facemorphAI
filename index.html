@@ -9,16 +9,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#17131f">
 <title>百變臉</title>
+<meta name="description" content="即時臉部變形、換髮型、上妝、飾品、動物變身與風格濾鏡相機（影像於本機端處理）">
+<meta property="og:title" content="百變臉">
+<meta property="og:description" content="即時臉部變形、換髮型、上妝、飾品、動物變身與風格濾鏡相機（影像於本機端處理）">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header><h1>百變臉 <small id="ver"></small></h1><p id="info" aria-live="polite">尚未開啟鏡頭</p><button id="btnKey" type="button">🔑 API KEY</button></header>
+<header><h1>百變臉 <small id="ver"></small></h1><p id="info" aria-live="polite">尚未開啟鏡頭</p><button id="btnNim" type="button">⚡ NVIDIA NIM</button><button id="btnKey" type="button">🔑 API KEY</button></header>
 <main>
   <div id="stage">
     <canvas id="view" aria-label="變臉即時畫面"></canvas>
-    <div id="start"><p>影像只在您的手機上處理，不會上傳。</p><button id="btnStart" class="primary">開啟鏡頭</button><p id="msg" role="alert"></p><p><button id="btnUpdate" type="button" hidden>有新版本，按此重新載入</button></p></div>
+    <div id="start"><p>影像只在您的手機上處理，不會上傳。</p><button id="btnStart" class="primary">開啟鏡頭</button><p><button id="btnStartNim" type="button">⚡ 設定 NVIDIA NIM API / 上傳照片套用風格</button></p><p id="msg" role="alert"></p><p><button id="btnUpdate" type="button" hidden>有新版本，按此重新載入</button></p></div>
   </div>
   <div id="bar">
     <button id="btnCompare">按住看原貌</button>
