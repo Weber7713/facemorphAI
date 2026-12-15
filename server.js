@@ -411,6 +411,10 @@ app.post('/api/nim/chat', async (req, res) => {
   }
 });
 
+app.use('/api/nim', (_req, res) => {
+  res.status(404).json({ error: '找不到對應的 NVIDIA NIM API 端點' });
+});
+
 app.use(
   express.static(__dirname, {
     setHeaders(res, filePath) {
